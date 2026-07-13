@@ -203,6 +203,129 @@ sse_listeners = []
 flow_tracker = FlowTracker()
 sniffer_active = False
 sniffer_error = ""
+simulated = False
+
+def start_mock_sniffer():
+    global sniffer_active, simulated
+    sniffer_active = True
+    simulated = True
+    import time
+    import random
+    
+    protocols = ['TCP', 'UDP', 'ICMP']
+    services = ['http', 'private', 'domain_u', 'smtp', 'ftp_data', 'eco_i', 'other']
+    flags = ['SF', 'S0', 'REJ', 'RSTO']
+    
+    print("[MOCK] Mock Sniffer thread launched successfully! Generating simulated traffic...")
+    while True:
+        time.sleep(random.uniform(0.5, 2.0))
+        if not model or not encoders:
+            continue
+            
+        proto = random.choice(protocols)
+        srv = random.choice(services)
+        flg = random.choice(flags)
+        
+        # Decide if this mock packet should represent an attack
+        is_attack_sim = random.random() > 0.85
+        
+        if is_attack_sim:
+            # Generate typical attack features
+            duration = random.randint(0, 10)
+            src_bytes = random.randint(1000, 50000)
+            dst_bytes = 0
+            count = random.randint(100, 500)
+            srv_count = random.randint(100, 500)
+            same_srv_rate = random.uniform(0.0, 0.2)
+            diff_srv_rate = random.uniform(0.8, 1.0)
+            logged_in = 0
+            land = 0
+            wrong_fragment = 0
+            urgent = 0
+            num_failed_logins = 0
+            su_attempted = 0
+        else:
+            # Generate typical normal features
+            duration = 0
+            src_bytes = random.randint(100, 500)
+            dst_bytes = random.randint(100, 5000)
+            count = random.randint(1, 10)
+            srv_count = random.randint(1, 10)
+            same_srv_rate = 1.0
+            diff_srv_rate = 0.0
+            logged_in = 1 if random.random() > 0.5 else 0
+            land = 0
+            wrong_fragment = 0
+            urgent = 0
+            num_failed_logins = 0
+            su_attempted = 0
+            
+        features = {
+            'duration': duration,
+            'protocol_type': proto.lower(),
+            'service': srv,
+            'flag': flg,
+            'src_bytes': src_bytes,
+            'dst_bytes': dst_bytes,
+            'land': land,
+            'wrong_fragment': wrong_fragment,
+            'urgent': urgent,
+            'logged_in': logged_in,
+            'count': count,
+            'srv_count': srv_count,
+            'same_srv_rate': same_srv_rate,
+            'diff_srv_rate': diff_srv_rate,
+            'num_failed_logins': num_failed_logins,
+            'su_attempted': su_attempted
+        }
+        
+        input_data = {}
+        for feature in FRONTEND_FEATURES:
+            val = features.get(feature, 0)
+            if feature in CATEGORICAL_FEATURES:
+                input_data[feature] = [str(val).lower() if str(val) != '0' else 'tcp']
+            elif feature in ['duration', 'same_srv_rate', 'diff_srv_rate']:
+                input_data[feature] = [float(val)]
+            else:
+                input_data[feature] = [int(val)]
+                
+        df = pd.DataFrame(input_data)
+        try:
+            for col in CATEGORICAL_FEATURES:
+                val = df[col].iloc[0]
+                le = encoders[col]
+                df[col] = le.transform([val])[0] if val in le.classes_ else 0
+                
+            probabilities = model.predict_proba(df)[0]
+            max_idx = np.argmax(probabilities)
+            prediction_class = model.classes_[max_idx]
+            confidence = float(probabilities[max_idx] * 100)
+            is_attack = prediction_class != 'Normal'
+            
+            src_ip = f"192.168.1.{random.randint(2, 254)}"
+            dst_ip = f"10.0.0.{random.randint(2, 254)}"
+            if is_attack:
+                src_ip = f"185.220.101.{random.randint(2, 254)}"
+            
+            payload = {
+                "prediction": "ATTACK" if is_attack else "NORMAL",
+                "attackType": prediction_class if is_attack else "Normal",
+                "confidence": f"{confidence:.2f}",
+                "srcIP": src_ip,
+                "dstIP": dst_ip,
+                "protocol": proto.upper(),
+                "bytes": src_bytes + dst_bytes,
+                "duration": duration
+            }
+            
+            msg = f"data: {json.dumps(payload)}\n\n"
+            for q in sse_listeners:
+                try:
+                    q.put_nowait(msg)
+                except queue.Full:
+                    pass
+        except Exception as e:
+            print(f"[DEBUG] Mock ML Evaluation crashed: {e}")
 
 def process_scapy_packet(pkt):
     if not model or not encoders: 
@@ -290,7 +413,7 @@ def start_sniffer():
 @app.route('/api/sniffer_status', methods=['GET'])
 @require_auth
 def sniffer_status():
-    global sniffer_active, sniffer_error
+    global sniffer_active, sniffer_error, simulated
     import ctypes
     try:
         is_admin = ctypes.windll.shell32.IsUserAnAdmin()
@@ -302,7 +425,8 @@ def sniffer_status():
         "error": sniffer_error,
         "is_admin": is_admin,
         "npcap_installed": npcap_installed,
-        "scapy_installed": sniff is not None
+        "scapy_installed": sniff is not None,
+        "simulated": simulated
     })
 
 @app.route('/api/live_stream')
@@ -357,8 +481,11 @@ if __name__ == '__main__':
         sniffer_thread = threading.Thread(target=start_sniffer, daemon=True)
         sniffer_thread.start()
         print("  Sniffer thread launched successfully!")
-    elif sniff and not is_admin:
-        print("  Sniffer SKIPPED - no admin privileges.")
+    else:
+        print("  Sniffer SKIPPED (no admin or npcap). Starting simulated packet fallback...")
+        simulated = True
+        sniffer_thread = threading.Thread(target=start_mock_sniffer, daemon=True)
+        sniffer_thread.start()
     
     # use_reloader=False prevents Flask from running the code twice
     app.run(debug=True, host='0.0.0.0', port=5000, threaded=True, use_reloader=False)

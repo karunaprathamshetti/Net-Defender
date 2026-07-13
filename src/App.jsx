@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { ShieldAlert, Activity, Search, Cpu, Bell, Network, Database, LogOut, Settings } from 'lucide-react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { ShieldAlert, Activity, Search, Cpu, Bell, Database, LogOut } from 'lucide-react';
 import Dashboard from './components/Dashboard';
 import PacketAnalyzer from './components/PacketAnalyzer';
 import LiveMonitor from './components/LiveMonitor';
@@ -16,6 +16,7 @@ function App() {
   const [activeSection, setActiveSection] = useState('dashboard');
   const [alerts, setAlerts] = useState([]);
   const [systemUptime, setSystemUptime] = useState(0);
+  const mainRef = useRef(null);
 
   // Check persisted login on mount
   useEffect(() => {
@@ -69,20 +70,49 @@ function App() {
     { id: 'monitor', label: 'Live Monitor', icon: <Activity size={18} /> },
     { id: 'analyzer', label: 'Packet Analyzer', icon: <Search size={18} /> },
     { id: 'model', label: 'ML Model', icon: <Cpu size={18} /> },
-    { id: 'network', label: 'Network Map', icon: <Network size={18} /> },
-    { id: 'alerts', label: 'Alerts', icon: <Bell size={18} /> },
-    { id: 'settings', label: 'Settings', icon: <Settings size={18} /> }
+    { id: 'alerts', label: 'Alerts', icon: <Bell size={18} /> }
   ];
 
   const handleAddAlert = (alert) => {
     setAlerts(prev => [alert, ...prev]);
   };
 
+  // Scroll-spy: listen to scroll on the main container and find which section is in view
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const sectionIds = ['dashboard', 'monitor', 'analyzer', 'model', 'alerts'];
+    const container = mainRef.current;
+    if (!container) return;
+
+    const handleScroll = () => {
+      const scrollTop = container.scrollTop;
+      const containerHeight = container.clientHeight;
+      // Find the section whose top is closest to 30% down from the top of the viewport
+      const triggerPoint = scrollTop + containerHeight * 0.3;
+
+      let current = sectionIds[0];
+      for (const id of sectionIds) {
+        const el = document.getElementById(id);
+        if (el && el.offsetTop <= triggerPoint) {
+          current = id;
+        }
+      }
+      setActiveSection(current);
+    };
+
+    container.addEventListener('scroll', handleScroll, { passive: true });
+    // Run once immediately to set initial state
+    handleScroll();
+
+    return () => container.removeEventListener('scroll', handleScroll);
+  }, [isAuthenticated]);
+
   const scrollToSection = (id) => {
     setActiveSection(id);
-    const element = document.getElementById(id);
-    if (element) {
-      element.scrollIntoView({ behavior: 'smooth' });
+    const el = document.getElementById(id);
+    if (el && mainRef.current) {
+      const top = el.offsetTop - 32;
+      mainRef.current.scrollTo({ top, behavior: 'smooth' });
     }
   };
 
@@ -105,7 +135,7 @@ function App() {
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.6, ease: "easeOut" }}
-        className="min-h-screen bg-[#030712] text-gray-200 relative font-sans flex flex-col"
+        className="h-screen bg-[#030712] text-gray-200 relative font-sans flex flex-col overflow-hidden"
       >
         {/* Top Notification Bar */}
         <motion.div 
@@ -186,7 +216,7 @@ function App() {
           </motion.aside>
 
           {/* Main Content Area */}
-          <main className="flex-1 p-4 md:p-6 lg:p-10 overflow-y-auto w-full relative scroll-smooth">
+          <main ref={mainRef} className="flex-1 p-4 md:p-6 lg:p-10 overflow-y-auto w-full relative scroll-smooth">
             <div className="max-w-7xl mx-auto h-full relative z-10 space-y-24 pb-32">
               <section id="dashboard" className="pt-8">
                 <Dashboard />
@@ -200,20 +230,8 @@ function App() {
               <section id="model" className="pt-8">
                 <ModelInfo />
               </section>
-              <section id="network" className="pt-8 h-96 flex items-center justify-center border border-gray-800/50 rounded-xl glass-panel classified-stamp bg-black/80">
-                <div className="flex flex-col items-center gap-4 text-gray-500 font-mono">
-                  <Network size={48} className="text-accentPrimary/50" />
-                  <p className="tracking-widest uppercase">Network Map Module Offline</p>
-                </div>
-              </section>
-              <section id="alerts" className="pt-8">
+              <section id="alerts" className="pt-8 pb-32">
                 <AlertsCenter alerts={alerts} setAlerts={setAlerts} />
-              </section>
-              <section id="settings" className="pt-8 h-96 flex items-center justify-center border border-gray-800/50 rounded-xl glass-panel classified-stamp bg-black/80 mb-32">
-                <div className="flex flex-col items-center gap-4 text-gray-500 font-mono">
-                  <Settings size={48} className="text-accentPrimary/50" />
-                  <p className="tracking-widest uppercase">System Settings Encrypted</p>
-                </div>
               </section>
             </div>
           </main>

@@ -75,7 +75,7 @@ const Dashboard = () => {
     >
       <div className="flex items-center gap-3 border-b border-gray-800/80 pb-4">
         <div className="h-8 w-2 bg-accentPrimary rounded-full cyber-glow" />
-        <h2 className="text-2xl font-bold font-display uppercase tracking-wider text-white">System Dashboard</h2>
+        <h2 className="text-2xl font-bold font-display uppercase tracking-wider text-white">System Overview</h2>
       </div>
 
       {/* Stats Row */}

@@ -114,7 +114,7 @@ const LiveMonitor = ({ onAlertGenerated }) => {
     <motion.div 
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="space-y-6 flex flex-col h-[calc(100vh-140px)]"
+      className="space-y-6 flex flex-col"
     >
       <div className="flex items-center justify-between border-b border-gray-800/80 pb-4 shrink-0">
         <div className="flex items-center gap-3">
@@ -124,7 +124,7 @@ const LiveMonitor = ({ onAlertGenerated }) => {
               Live Network Monitor
               {statusInfo?.active ? (
                 <span className="text-[10px] bg-accentPrimary/10 text-accentPrimary border border-accentPrimary/30 px-2 py-0.5 rounded font-mono flex items-center gap-1.5 normal-case">
-                  <CheckCircle size={10} /> Sniffer Active
+                  <CheckCircle size={10} /> {statusInfo?.simulated ? "Simulated Traffic Active" : "Sniffer Active"}
                 </span>
               ) : (
                 <span className="text-[10px] bg-accentDanger/10 text-accentDanger border border-accentDanger/30 px-2 py-0.5 rounded font-mono flex items-center gap-1.5 normal-case animate-pulse">
@@ -187,6 +187,23 @@ const LiveMonitor = ({ onAlertGenerated }) => {
           </motion.div>
         )}
 
+        {statusInfo?.active && statusInfo?.simulated && (
+          <motion.div 
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="bg-accentPrimary/10 backdrop-blur-md border border-accentPrimary/30 p-4 rounded-lg flex items-start gap-4 text-accentPrimary shadow-[0_0_20px_rgba(255,0,0,0.05)] shrink-0"
+          >
+            <Network size={28} className="mt-0.5 shrink-0" />
+            <div className="space-y-1">
+              <h4 className="font-bold tracking-wider font-display text-sm">SIMULATED LIVE TRAFFIC ACTIVE</h4>
+              <p className="text-xs font-mono opacity-90 leading-relaxed">
+                Administrator rights or Npcap drivers were not detected. To allow you to fully interact with the Live NIDS Monitor, the system has automatically launched a real-time simulated packet generator. All traffic is being evaluated live through the Random Forest Classifier.
+              </p>
+            </div>
+          </motion.div>
+        )}
+
         {attackRate >= 30 && statusInfo?.active && (
           <motion.div 
             initial={{ opacity: 0, height: 0 }}
@@ -211,7 +228,8 @@ const LiveMonitor = ({ onAlertGenerated }) => {
         dragElastic={0.1}
         initial={{ rotate: -0.5 }}
         whileHover={{ scale: 1.01, rotate: 0, zIndex: 50 }}
-        className="flex-1 glass-panel classified-stamp rounded-xl border border-accentPrimary/40 overflow-hidden flex flex-col relative bg-black/80 backdrop-blur-lg cursor-grab active:cursor-grabbing shadow-[0_0_40px_rgba(255,0,0,0.15)]"
+        className="glass-panel classified-stamp rounded-xl border border-accentPrimary/40 overflow-hidden flex flex-col relative bg-black/80 backdrop-blur-lg cursor-grab active:cursor-grabbing shadow-[0_0_40px_rgba(255,0,0,0.15)]"
+        style={{ minHeight: '360px', height: '460px' }}
       >
         <div className="grid grid-cols-8 gap-4 p-4 border-b border-accentPrimary/30 bg-black/90 font-mono text-xs uppercase tracking-wider text-gray-500 font-bold shrink-0">
           <div>Time</div>
