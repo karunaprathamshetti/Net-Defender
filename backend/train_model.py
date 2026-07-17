@@ -10,6 +10,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.metrics import accuracy_score
 
 DATA_URL = "https://raw.githubusercontent.com/defcom17/NSL_KDD/master/KDDTrain%2B.txt"
+# download_data()
 DATA_FILE = "KDDTrain.txt"
 MODEL_FILE = "nsl_kdd_rf_model.pkl"
 ENCODER_FILE = "label_encoders.pkl"
